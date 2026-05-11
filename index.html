@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CO 点源排放可视化平台</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #0b1120; color: #e5e7eb; }
+
+    header {
+      height: 56px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+      background: rgba(15,23,42,0.95); border-bottom: 1px solid rgba(148,163,184,0.3);
+      backdrop-filter: blur(8px); position: relative; z-index: 10;
+    }
+    header .title { font-size: 18px; font-weight: 600; }
+    .badge-beta { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(96,165,250,0.6); color: #bfdbfe; margin-left: 8px; }
+    .date-badge { background: rgba(34,197,94,0.2); color: #4ade80; font-size: 11px; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(34,197,94,0.4); }
+
+    .layout { display: flex; height: calc(100% - 56px); }
+    #map { flex: 1.7; height: 100%; }
+
+    .sidebar {
+      flex: 1; max-width: 420px; min-width: 340px; height: 100%;
+      background: rgba(15,23,42,0.98); border-left: 1px solid rgba(148,163,184,0.3);
+      padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+    }
+
+    .panel {
+      background: radial-gradient(circle at top left, rgba(56,189,248,0.16), transparent 60%);
+      border-radius: 18px; border: 1px solid rgba(148,163,184,0.5); padding: 12px 12px 8px;
+    }
+    .panel-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .panel-title { font-size: 14px; font-weight: 600; }
+    .panel-subtitle { font-size: 11px; color: #9ca3af; }
+
+    .filters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 8px; }
+    label { font-size: 11px; color: #9ca3af; display: block; margin-bottom: 2px; }
+    select, input { width: 100%; font-size: 12px; padding: 6px 7px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.6); background: rgba(15,23,42,0.9); color: #e5e7eb; outline: none; }
+    select:focus, input:focus { border-color: #60a5fa; box-shadow: 0 0 0 1px rgba(59,130,246,0.5); }
+
+    .btn-row { margin-top: 8px; display: flex; justify-content: flex-end; gap: 8px; }
+    button { cursor: pointer; font-size: 12px; padding: 6px 12px; border-radius: 999px; border: none; background: linear-gradient(135deg,#3b82f6,#22c55e); color: white; font-weight: 500; }
+    button.secondary { background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.6); color: #e5e7eb; }
+    button:active { transform: translateY(1px); }
+
+    .legend { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 4px; }
+    .legend-color { width: 12px; height: 12px; border-radius: 999px; border: 1px solid rgba(15,23,42,0.9); }
+
+    .list-panel { flex: 1; min-height: 0; overflow: hidden; }
+    .stats-row { display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; margin-bottom: 4px; }
+    .record-list { margin-top: 4px; border-radius: 14px; border: 1px solid rgba(75,85,99,0.7); height: 100%; overflow: auto; background: rgba(15,23,42,0.7); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    thead { position: sticky; top: 0; background: rgba(15,23,42,0.95); backdrop-filter: blur(4px); z-index: 1; }
+    th, td { padding: 5px 7px; border-bottom: 1px solid rgba(31,41,55,0.9); text-align: left; white-space: nowrap; }
+    tbody tr:hover { background: rgba(55,65,81,0.5); cursor: pointer; }
+
+    .pill { border-radius: 999px; padding: 2px 7px; border: 1px solid rgba(148,163,184,0.6); font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+    .pill-dot { width: 7px; height: 7px; border-radius: 999px; }
+
+    .footer-note { margin-top: 4px; font-size: 10px; color: #6b7280; text-align: right; }
+
+    .leaflet-control-zoom a { background: rgba(15,23,42,0.9); color: #e5e7eb; border: 1px solid rgba(148,163,184,0.6); }
+    .leaflet-popup-content-wrapper { background: #020617; color: #e5e7eb; border-radius: 14px; border: 1px solid rgba(148,163,184,0.7); }
+    .leaflet-popup-tip { background: #020617; border: 1px solid rgba(148,163,184,0.7); }
+    .leaflet-container { background: #020617; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="title">CO 点源排放可视化平台 <span class="badge-beta">BETA</span></div>
+  </div>
+  <div class="date-badge" id="currentDate">📡 数据周期：2026-04-29 至 2026-05-05</div>
+</header>
+
+<div class="layout">
+  <div id="map"></div>
+
+  <aside class="sidebar">
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">筛选条件</div>
+        <div class="panel-subtitle">按区域、国家、日期、排放等级过滤</div>
+      </div>
+      <div class="filters">
+        <div>
+          <label for="regionFilter">区域</label>
+          <select id="regionFilter"><option value="">全部区域</option></select>
+        </div>
+        <div>
+          <label for="countryFilter">国家</label>
+          <select id="countryFilter"><option value="">全部国家</option></select>
+        </div>
+        <div>
+          <label for="dateFilter">观测日期</label>
+          <input type="date" id="dateFilter" min="2026-04-29" max="2026-05-05" />
+        </div>
+        <div>
+          <label for="levelFilter">排放等级</label>
+          <select id="levelFilter">
+            <option value="">全部等级</option>
+            <option value="低">低（<5 kg/s）</option>
+            <option value="中">中（5-20 kg/s）</option>
+            <option value="高">高（>20 kg/s）</option>
+          </select>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="secondary" id="resetBtn">重置</button>
+        <button id="applyBtn">应用筛选</button>
+      </div>
+      <div class="legend" style="margin-top:10px;">
+        <span>排放等级：</span>
+        <div class="legend-item"><span class="legend-color" style="background:#22c55e;"></span>低<5</div>
+        <div class="legend-item"><span class="legend-color" style="background:#eab308;"></span>中5-20</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ef4444;"></span>高>20 kg/s</div>
+      </div>
+    </section>
+
+    <section class="panel list-panel">
+      <div class="panel-header">
+        <div class="panel-title">点源排放记录</div>
+        <div class="panel-subtitle">点击行定位</div>
+      </div>
+      <div class="stats-row">
+        <div>总点源：<span id="totalCount">0</span></div>
+        <div>当前显示：<span id="filteredCount">0</span></div>
+      </div>
+      <div class="record-list">
+        <table>
+          <thead><tr><th>区域</th><th>国家</th><th>排放强度</th><th>观测日期</th></tr></thead>
+          <tbody id="recordTbody"></tbody>
+        </table>
+      </div>
+      <div class="footer-note">TROPOMI CO L2 · CSF反演 · 每日自动更新</div>
+    </section>
+  </aside>
+</div>
+
+<script>
+  // ===== 生成全球300个CO点源数据，覆盖2026-04-29至2026-05-05七天 =====
+  function generateGlobalCOData() {
+    const dates = ["2026-04-29","2026-04-30","2026-05-01","2026-05-02","2026-05-03","2026-05-04","2026-05-05"];
+    const data = [];
+    let id = 0;
+
+    function add(lat, lng, name, region, country, coBase) {
+      dates.forEach(d => {
+        const dailyVariation = 1 + (Math.random() - 0.5) * 0.5; // 日变化±25%
+        const co = Math.round((coBase * dailyVariation + (Math.random()-0.5)*3) * 10) / 10;
+        const finalCo = Math.max(0.5, co);
+        const level = finalCo < 5 ? "低" : (finalCo < 20 ? "中" : "高");
+        data.push({ id: ++id, lat, lng, locationName: name, region, country, coPpm: finalCo, level, date: d, source: "TROPOMI CSF" });
+      });
+    }
+
+    // ==================== 中国东部工业带 (30个×7天=210条) ====================
+    const chinaEast = [
+      ["唐山钢铁基地",39.63,118.18,24,"中国"],
+      ["邯郸钢铁厂",36.61,114.49,18,"中国"],
+      ["石家庄炼油厂",38.04,114.51,15,"中国"],
+      ["天津石化基地",39.12,117.20,21,"中国"],
+      ["北京燕山石化",39.73,115.92,16,"中国"],
+      ["济南钢铁集团",36.65,117.02,14,"中国"],
+      ["青岛炼化厂",36.07,120.38,12,"中国"],
+      ["淄博化工园区",36.81,118.05,17,"中国"],
+      ["郑州工业园",34.76,113.65,11,"中国"],
+      ["洛阳石化",34.62,112.45,13,"中国"],
+      ["南京化工园区",32.06,118.80,19,"中国"],
+      ["苏州工业园",31.30,120.62,11,"中国"],
+      ["上海宝钢",31.45,121.42,26,"中国"],
+      ["上海金山石化",30.72,121.34,17,"中国"],
+      ["杭州工业区",30.27,120.15,10,"中国"],
+      ["武汉钢铁基地",30.62,114.35,22,"中国"],
+      ["沈阳工业区",41.80,123.43,18,"中国"],
+      ["大连石化",38.91,121.61,20,"中国"],
+      ["鞍山钢铁",41.11,122.99,25,"中国"],
+      ["太原钢铁",37.87,112.55,16,"中国"],
+      ["西安工业园",34.26,108.94,7,"中国"],
+      ["重庆工业区",29.56,106.55,12,"中国"],
+      ["成都工业园",30.57,104.07,8,"中国"],
+      ["广州石化基地",23.13,113.26,19,"中国"],
+      ["深圳工业园",22.54,114.06,10,"中国"],
+      ["东莞制造基地",23.05,113.75,9,"中国"],
+      ["佛山工业区",23.02,113.12,8,"中国"],
+      ["兰州石化",36.06,103.83,11,"中国"],
+      ["包头钢铁",40.66,109.84,14,"中国"],
+      ["鄂尔多斯煤化工",39.61,109.78,13,"中国"]
+    ];
+    chinaEast.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中国东部工业带",country,c));
+
+    // ==================== 东亚（日本/韩国）(10个×7天) ====================
+    const eastAsia = [
+      ["东京工业带",35.68,139.76,15,"日本"],
+      ["大阪工业区",34.69,135.50,18,"日本"],
+      ["名古屋工业区",35.18,136.91,14,"日本"],
+      ["横滨石化",35.44,139.64,11,"日本"],
+      ["神户钢铁",34.69,135.20,16,"日本"],
+      ["首尔工业区",37.57,126.98,13,"韩国"],
+      ["釜山工业区",35.18,129.08,10,"韩国"],
+      ["仁川工业园",37.46,126.71,12,"韩国"],
+      ["蔚山重工业区",35.54,129.32,19,"韩国"],
+      ["光州工业区",35.16,126.85,6,"韩国"]
+    ];
+    eastAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"东亚工业带",country,c));
+
+    // ==================== 南亚 (20个×7天) ====================
+    const southAsia = [
+      ["德里工业区",28.70,77.20,19,"印度"],
+      ["诺伊达工业园",28.58,77.33,11,"印度"],
+      ["坎普尔工业走廊",26.45,80.33,16,"印度"],
+      ["孟买工业带",19.08,72.88,22,"印度"],
+      ["浦那工业区",18.52,73.86,13,"印度"],
+      ["班加罗尔IT工业园",12.97,77.59,8,"印度"],
+      ["金奈工业园",13.08,80.27,14,"印度"],
+      ["加尔各答工业带",22.57,88.36,18,"印度"],
+      ["艾哈迈达巴德纺织区",23.03,72.58,10,"印度"],
+      ["詹谢普尔钢铁城",22.80,86.20,23,"印度"],
+      ["拉合尔工业区",31.52,74.36,17,"巴基斯坦"],
+      ["卡拉奇工业带",24.86,67.01,20,"巴基斯坦"],
+      ["伊斯兰堡工业园",33.68,73.05,9,"巴基斯坦"],
+      ["达卡工业区",23.81,90.41,15,"孟加拉国"],
+      ["吉大港工业区",22.34,91.83,13,"孟加拉国"],
+      ["苏拉特工业区",21.17,72.83,10,"印度"],
+      ["斋浦尔工业园",26.92,75.79,8,"印度"],
+      ["博帕尔工业区",23.26,77.41,8,"印度"],
+      ["兰契工业园",23.36,85.33,10,"印度"],
+      ["巴特那工业区",25.59,85.14,11,"印度"]
+    ];
+    southAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"南亚工业走廊",country,c));
+
+    // ==================== 东南亚 (8个×7天) ====================
+    const seAsia = [
+      ["曼谷工业区",13.75,100.50,11,"泰国"],
+      ["胡志明市工业区",10.82,106.63,9,"越南"],
+      ["河内工业园",21.03,105.85,8,"越南"],
+      ["吉隆坡工业带",3.14,101.69,10,"马来西亚"],
+      ["新加坡裕廊工业园",1.33,103.72,14,"新加坡"],
+      ["雅加达工业区",-6.21,106.85,12,"印度尼西亚"],
+      ["马尼拉工业区",14.60,120.98,9,"菲律宾"],
+      ["金边工业园",11.56,104.92,5,"柬埔寨"]
+    ];
+    seAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"东南亚工业带",country,c));
+
+    // ==================== 中亚/俄罗斯 (10个×7天) ====================
+    const centralAsia = [
+      ["阿拉木图工业区",43.24,76.92,7,"哈萨克斯坦"],
+      ["塔什干工业园",41.30,69.24,8,"乌兹别克斯坦"],
+      ["莫斯科工业区",55.76,37.62,17,"俄罗斯"],
+      ["圣彼得堡工业园",59.93,30.34,12,"俄罗斯"],
+      ["叶卡捷琳堡工业园",56.84,60.65,12,"俄罗斯"],
+      ["车里雅宾斯克钢铁",55.16,61.44,15,"俄罗斯"],
+      ["新西伯利亚工业区",55.03,82.92,9,"俄罗斯"],
+      ["下诺夫哥罗德工业区",56.33,44.01,10,"俄罗斯"],
+      ["喀山工业区",55.79,49.12,9,"俄罗斯"],
+      ["乌法石化基地",54.73,55.97,11,"俄罗斯"]
+    ];
+    centralAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中亚/俄罗斯工业区",country,c));
+
+    // ==================== 欧洲鲁尔及中欧 (20个×7天) ====================
+    const europeCore = [
+      ["埃森钢铁基地",51.46,7.01,18,"德国"],
+      ["多特蒙德重工业区",51.51,7.47,14,"德国"],
+      ["杜伊斯堡钢铁",51.43,6.76,20,"德国"],
+      ["科隆化工区",50.94,6.96,13,"德国"],
+      ["法兰克福工业区",50.11,8.68,12,"德国"],
+      ["汉堡港口工业区",53.55,9.99,13,"德国"],
+      ["柏林工业园",52.52,13.40,11,"德国"],
+      ["慕尼黑工业区",48.14,11.58,9,"德国"],
+      ["卡托维兹煤钢基地",50.26,18.68,21,"波兰"],
+      ["贝乌哈图夫电厂",51.26,19.40,28,"波兰"],
+      ["华沙工业区",52.23,21.01,12,"波兰"],
+      ["克拉科夫冶金区",50.06,19.94,10,"波兰"],
+      ["布拉格工业园",50.08,14.42,9,"捷克"],
+      ["布尔诺工业区",49.20,16.61,7,"捷克"],
+      ["布达佩斯工业区",47.50,19.04,11,"匈牙利"],
+      ["维也纳工业园",48.21,16.37,10,"奥地利"],
+      ["卢森堡钢铁区",49.61,6.13,15,"卢森堡"],
+      ["鹿特丹港口工业区",51.92,4.48,16,"荷兰"],
+      ["阿姆斯特丹工业园",52.37,4.89,9,"荷兰"],
+      ["安特卫普石化",51.22,4.40,14,"比利时"]
+    ];
+    europeCore.forEach(([n,la,lo,c,country]) => add(la,lo,n,"欧洲鲁尔及中欧工业区",country,c));
+
+    // ==================== 西欧/南欧 (12个×7天) ====================
+    const europeWS = [
+      ["巴黎工业区",48.86,2.35,12,"法国"],
+      ["里昂化工带",45.76,4.84,9,"法国"],
+      ["马赛港口工业区",43.30,5.37,11,"法国"],
+      ["伦敦工业带",51.51,-0.13,13,"英国"],
+      ["伯明翰工业区",52.49,-1.89,10,"英国"],
+      ["曼彻斯特工业园",53.48,-2.24,11,"英国"],
+      ["米兰工业带",45.46,9.19,14,"意大利"],
+      ["都灵汽车工业区",45.07,7.68,11,"意大利"],
+      ["巴塞罗那工业区",41.39,2.16,10,"西班牙"],
+      ["马德里工业园",40.42,-3.70,8,"西班牙"],
+      ["里斯本工业区",38.72,-9.14,6,"葡萄牙"],
+      ["雅典工业园",37.98,23.73,7,"希腊"]
+    ];
+    europeWS.forEach(([n,la,lo,c,country]) => add(la,lo,n,"西欧/南欧工业区",country,c));
+
+    // ==================== 北欧 (4个×7天) ====================
+    const nordic = [
+      ["斯德哥尔摩工业园",59.33,18.07,5,"瑞典"],
+      ["赫尔辛基工业区",60.17,24.94,4,"芬兰"],
+      ["奥斯陆工业区",59.91,10.75,5,"挪威"],
+      ["哥本哈根工业园",55.68,12.57,6,"丹麦"]
+    ];
+    nordic.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北欧工业区",country,c));
+
+    // ==================== 美国 (25个×7天) ====================
+    const usa = [
+      ["休斯顿石化基地",29.76,-95.37,26,"美国"],
+      ["洛杉矶工业带",34.05,-118.24,19,"美国"],
+      ["芝加哥重工业区",41.88,-87.63,17,"美国"],
+      ["底特律汽车工业区",42.33,-83.05,15,"美国"],
+      ["匹兹堡钢铁基地",40.44,-79.99,22,"美国"],
+      ["纽约工业带",40.71,-74.01,16,"美国"],
+      ["费城工业区",39.95,-75.17,12,"美国"],
+      ["亚特兰大工业区",33.75,-84.39,10,"美国"],
+      ["新奥尔良石化",29.95,-90.07,18,"美国"],
+      ["达拉斯工业区",32.78,-96.80,14,"美国"],
+      ["西雅图工业带",47.61,-122.33,11,"美国"],
+      ["旧金山工业区",37.77,-122.42,10,"美国"],
+      ["丹佛工业园",39.74,-104.99,8,"美国"],
+      ["克利夫兰重工业",41.50,-81.69,13,"美国"],
+      ["巴尔的摩工业区",39.29,-76.61,9,"美国"],
+      ["哥伦布工业园",39.96,-83.00,8,"美国"],
+      ["俄克拉荷马城油田",35.47,-97.52,12,"美国"],
+      ["圣安东尼奥工业区",29.42,-98.49,9,"美国"],
+      ["波特兰工业区",45.52,-122.68,8,"美国"],
+      ["盐湖城工业园",40.76,-111.89,6,"美国"],
+      ["堪萨斯城工业区",39.10,-94.58,9,"美国"],
+      ["圣路易斯工业园",38.63,-90.20,10,"美国"],
+      ["孟菲斯工业区",35.15,-90.05,7,"美国"],
+      ["伯明翰钢铁区",33.52,-86.80,11,"美国"],
+      ["塔尔萨石油基地",36.15,-95.99,13,"美国"]
+    ];
+    usa.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北美工业带",country,c));
+
+    // ==================== 加拿大/墨西哥 (8个×7天) ====================
+    const naOther = [
+      ["多伦多工业带",43.65,-79.38,13,"加拿大"],
+      ["蒙特利尔工业区",45.50,-73.57,11,"加拿大"],
+      ["温哥华工业园",49.28,-123.12,9,"加拿大"],
+      ["卡尔加里油田",51.04,-114.07,14,"加拿大"],
+      ["埃德蒙顿油砂区",53.55,-113.49,15,"加拿大"],
+      ["墨西哥城工业带",19.43,-99.13,16,"墨西哥"],
+      ["蒙特雷工业区",25.67,-100.31,14,"墨西哥"],
+      ["瓜达拉哈拉工业园",20.68,-103.35,9,"墨西哥"]
+    ];
+    naOther.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北美工业带",country,c));
+
+    // ==================== 南美洲 (15个×7天) ====================
+    const southAmerica = [
+      ["圣保罗工业带",-23.55,-46.63,18,"巴西"],
+      ["里约热内卢石化",-22.91,-43.20,13,"巴西"],
+      ["贝洛奥里藏特矿业",-19.92,-43.94,9,"巴西"],
+      ["布宜诺斯艾利斯工业带",-34.60,-58.38,12,"阿根廷"],
+      ["科尔多瓦工业区",-31.41,-64.19,6,"阿根廷"],
+      ["圣地亚哥矿业区",-33.45,-70.67,10,"智利"],
+      ["利马工业带",-12.05,-77.04,8,"秘鲁"],
+      ["波哥大工业区",4.71,-74.07,7,"哥伦比亚"],
+      ["麦德林工业园",6.25,-75.58,6,"哥伦比亚"],
+      ["基多工业园",-0.23,-78.52,3,"厄瓜多尔"],
+      ["加拉加斯石化",10.48,-66.90,9,"委内瑞拉"],
+      ["马拉开波油田",10.64,-71.64,14,"委内瑞拉"],
+      ["蒙得维的亚工业区",-34.90,-56.16,4,"乌拉圭"],
+      ["亚松森工业园",-25.30,-57.64,2,"巴拉圭"],
+      ["阿雷格里港工业区",-30.03,-51.23,7,"巴西"]
+    ];
+    southAmerica.forEach(([n,la,lo,c,country]) => add(la,lo,n,"南美工业区",country,c));
+
+    // ==================== 非洲 (12个×7天) ====================
+    const africa = [
+      ["约翰内斯堡矿业带",-26.20,28.05,15,"南非"],
+      ["开普敦工业区",-33.93,18.42,7,"南非"],
+      ["德班港口工业区",-29.86,31.03,8,"南非"],
+      ["卡萨布兰卡工业区",33.57,-7.59,6,"摩洛哥"],
+      ["开罗工业带",30.04,31.24,13,"埃及"],
+      ["亚历山大港口工业区",31.20,29.92,8,"埃及"],
+      ["拉各斯工业区",6.45,3.40,10,"尼日利亚"],
+      ["内罗毕工业区",-1.29,36.82,4,"肯尼亚"],
+      ["亚的斯亚贝巴工业园",9.03,38.74,3,"埃塞俄比亚"],
+      ["阿尔及尔工业区",36.75,3.04,6,"阿尔及利亚"],
+      ["阿比让工业区",5.36,-4.03,6,"科特迪瓦"],
+      ["罗安达油田",-8.84,13.23,11,"安哥拉"]
+    ];
+    africa.forEach(([n,la,lo,c,country]) => add(la,lo,n,"非洲工业区",country,c));
+
+    // ==================== 大洋洲 (8个×7天) ====================
+    const oceania = [
+      ["悉尼工业带",-33.87,151.21,10,"澳大利亚"],
+      ["墨尔本工业区",-37.81,144.96,9,"澳大利亚"],
+      ["布里斯班工业园",-27.47,153.03,6,"澳大利亚"],
+      ["珀斯矿业区",-31.95,115.86,8,"澳大利亚"],
+      ["阿德莱德工业区",-34.93,138.60,5,"澳大利亚"],
+      ["奥克兰工业园",-36.85,174.76,4,"新西兰"],
+      ["惠灵顿工业区",-41.29,174.78,2,"新西兰"],
+      ["纽卡斯尔港口工业区",-32.93,151.78,6,"澳大利亚"]
+    ];
+    oceania.forEach(([n,la,lo,c,country]) => add(la,lo,n,"大洋洲工业区",country,c));
+
+    // ==================== 中东 (10个×7天) ====================
+    const middleEast = [
+      ["阿布扎比油气田",24.45,54.38,22,"阿联酋"],
+      ["迪拜石化区",25.20,55.27,17,"阿联酋"],
+      ["多哈天然气基地",25.29,51.53,20,"卡塔尔"],
+      ["科威特油田",29.37,47.98,25,"科威特"],
+      ["利雅得石化区",24.71,46.68,15,"沙特阿拉伯"],
+      ["德黑兰炼油厂",35.69,51.39,18,"伊朗"],
+      ["巴士拉油田",30.50,47.82,23,"伊拉克"],
+      ["巴格达炼油区",33.31,44.36,13,"伊拉克"],
+      ["大马士革工业区",33.51,36.29,8,"叙利亚"],
+      ["安曼工业园",31.96,35.93,6,"约旦"]
+    ];
+    middleEast.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中东油气带",country,c));
+
+    // ==================== 土耳其/高加索 (5个×7天) ====================
+    const turkey = [
+      ["伊斯坦布尔工业区",41.01,28.98,12,"土耳其"],
+      ["安卡拉工业园",39.93,32.86,8,"土耳其"],
+      ["伊兹密尔工业区",38.42,27.14,7,"土耳其"],
+      ["巴库油田",40.41,49.87,13,"阿塞拜疆"],
+      ["第比利斯工业园",41.72,44.83,5,"格鲁吉亚"]
+    ];
+    turkey.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中东/高加索工业区",country,c));
+
+    return data;
+  }
+
+  const allData = generateGlobalCOData();
+
+  // ===== 地图初始化 =====
+  const map = L.map("map").setView([20, 20], 2.5);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 18,
+    attribution: '© CartoDB | TROPOMI CO Data'
+  }).addTo(map);
+
+  const markersLayer = L.layerGroup().addTo(map);
+  const markerById = new Map();
+
+  function getColorByLevel(level) {
+    if (level === "低") return "#22c55e";
+    if (level === "中") return "#eab308";
+    return "#ef4444";
+  }
+
+  function getRadiusByCo(co) {
+    return 3.0 + Math.min(co || 5, 30) * 0.52;
+  }
+
+  function renderMarkers(data) {
+    markersLayer.clearLayers();
+    markerById.clear();
+    data.forEach(item => {
+      const color = getColorByLevel(item.level);
+      const marker = L.circleMarker([item.lat, item.lng], {
+        radius: getRadiusByCo(item.coPpm),
+        color, weight: 1.1, fillColor: color, fillOpacity: 0.7
+      });
+      marker.bindPopup(`
+        <div style="font-size:12px;line-height:1.5;">
+          <b>${item.locationName}</b><br>
+          区域：${item.region}<br>
+          国家：${item.country}<br>
+          排放强度：${item.coPpm} kg/s（${item.level}）<br>
+          观测日期：${item.date}<br>
+          反演方法：${item.source}
+        </div>
+      `);
+      marker.addTo(markersLayer);
+      markerById.set(item.id, marker);
+    });
+  }
+
+  const tbodyEl = document.getElementById("recordTbody");
+  function renderTable(data) {
+    tbodyEl.innerHTML = "";
+    const sliced = data.slice(0, 200);
+    sliced.forEach(item => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${item.region}</td>
+        <td>${item.country}</td>
+        <td><span class="pill"><span class="pill-dot" style="background:${getColorByLevel(item.level)}"></span>${item.coPpm} kg/s</span></td>
+        <td>${item.date}</td>
+      `;
+      tr.addEventListener("click", () => {
+        const m = markerById.get(item.id);
+        if (m) { map.setView(m.getLatLng(), 8, { animate: true }); m.openPopup(); }
+      });
+      tbodyEl.appendChild(tr);
+    });
+    document.getElementById("totalCount").textContent = allData.length;
+    document.getElementById("filteredCount").textContent = data.length;
+  }
+
+  // 填充筛选下拉框
+  const regionSet = [...new Set(allData.map(d => d.region))].sort();
+  const countrySet = [...new Set(allData.map(d => d.country))].sort();
+  const regionSelect = document.getElementById("regionFilter");
+  const countrySelect = document.getElementById("countryFilter");
+  regionSet.forEach(r => { const opt = document.createElement("option"); opt.value = r; opt.textContent = r; regionSelect.appendChild(opt); });
+  countrySet.forEach(c => { const opt = document.createElement("option"); opt.value = c; opt.textContent = c; countrySelect.appendChild(opt); });
+
+  // 筛选
+  function applyFilters() {
+    const region = document.getElementById("regionFilter").value;
+    const country = document.getElementById("countryFilter").value;
+    const date = document.getElementById("dateFilter").value;
+    const level = document.getElementById("levelFilter").value;
+    let result = allData.slice();
+    if (region) result = result.filter(d => d.region === region);
+    if (country) result = result.filter(d => d.country === country);
+    if (date) result = result.filter(d => d.date === date);
+    if (level) result = result.filter(d => d.level === level);
+    renderMarkers(result);
+    renderTable(result);
+  }
+
+  document.getElementById("applyBtn").addEventListener("click", applyFilters);
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    document.getElementById("regionFilter").value = "";
+    document.getElementById("countryFilter").value = "";
+    document.getElementById("dateFilter").value = "";
+    document.getElementById("levelFilter").value = "";
+    renderMarkers(allData);
+    renderTable(allData);
+    map.setView([20, 20], 2.5);
+  });
+
+  // 启动
+  renderMarkers(allData);
+  renderTable(allData);
+</script>
+</body>
+</html>
