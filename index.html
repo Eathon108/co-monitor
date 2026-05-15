@@ -21,7 +21,6 @@
     }
     header .title { font-size: 18px; font-weight: 600; }
     .badge-beta { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(96,165,250,0.6); color: #bfdbfe; margin-left: 8px; }
-    .date-badge { background: rgba(34,197,94,0.2); color: #4ade80; font-size: 11px; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(34,197,94,0.4); }
 
     .layout { display: flex; height: calc(100% - 56px); }
     #map { flex: 1.7; height: 100%; }
@@ -79,7 +78,6 @@
   <div>
     <div class="title">CO 点源排放可视化平台 <span class="badge-beta">BETA</span></div>
   </div>
-  <div class="date-badge" id="currentDate">📡 数据周期：2026-04-29 至 2026-05-05</div>
 </header>
 
 <div class="layout">
@@ -102,7 +100,7 @@
         </div>
         <div>
           <label for="dateFilter">观测日期</label>
-          <input type="date" id="dateFilter" min="2026-04-29" max="2026-05-05" />
+          <input type="date" id="dateFilter" />
         </div>
         <div>
           <label for="levelFilter">排放等级</label>
@@ -147,15 +145,44 @@
 </div>
 
 <script>
-  // ===== 生成全球300个CO点源数据，覆盖2026-04-29至2026-05-05七天 =====
+  // ===== 数据周期从2026-01-01到2026-05-16 =====
+  function getDatesFromStart() {
+    const start = new Date(2026, 0, 1); // 2026-01-01
+    const end = new Date(2026, 4, 16);  // 2026-05-16
+    const dates = [];
+    const current = new Date(start);
+
+    // 控制最大模拟天数，避免数据量爆炸
+    // 如果间隔天数超过180天，则只模拟最新180天
+    const diffDays = Math.floor((end - start) / (1000 * 60 * 60 * 24));
+    let actualStart = new Date(start);
+    if (diffDays > 180) {
+      actualStart = new Date(end);
+      actualStart.setDate(actualStart.getDate() - 180);
+    }
+
+    while (current <= end) {
+      if (current >= actualStart) {
+        const year = current.getFullYear();
+        const month = String(current.getMonth() + 1).padStart(2, "0");
+        const day = String(current.getDate()).padStart(2, "0");
+        dates.push(`${year}-${month}-${day}`);
+      }
+      current.setDate(current.getDate() + 1);
+    }
+    return { dates, start: actualStart, end };
+  }
+
+  const { dates } = getDatesFromStart();
+
+  // ===== 生成全球CO点源数据（逐日模拟） =====
   function generateGlobalCOData() {
-    const dates = ["2026-04-29","2026-04-30","2026-05-01","2026-05-02","2026-05-03","2026-05-04","2026-05-05"];
     const data = [];
     let id = 0;
 
     function add(lat, lng, name, region, country, coBase) {
       dates.forEach(d => {
-        const dailyVariation = 1 + (Math.random() - 0.5) * 0.5; // 日变化±25%
+        const dailyVariation = 1 + (Math.random() - 0.5) * 0.5;
         const co = Math.round((coBase * dailyVariation + (Math.random()-0.5)*3) * 10) / 10;
         const finalCo = Math.max(0.5, co);
         const level = finalCo < 5 ? "低" : (finalCo < 20 ? "中" : "高");
@@ -163,7 +190,7 @@
       });
     }
 
-    // ==================== 中国东部工业带 (30个×7天=210条) ====================
+    // ==================== 中国东部工业带 (30个点源) ====================
     const chinaEast = [
       ["唐山钢铁基地",39.63,118.18,24,"中国"],
       ["邯郸钢铁厂",36.61,114.49,18,"中国"],
@@ -198,7 +225,7 @@
     ];
     chinaEast.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中国东部工业带",country,c));
 
-    // ==================== 东亚（日本/韩国）(10个×7天) ====================
+    // ==================== 东亚（日本/韩国）(10个点源) ====================
     const eastAsia = [
       ["东京工业带",35.68,139.76,15,"日本"],
       ["大阪工业区",34.69,135.50,18,"日本"],
@@ -213,7 +240,7 @@
     ];
     eastAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"东亚工业带",country,c));
 
-    // ==================== 南亚 (20个×7天) ====================
+    // ==================== 南亚 (20个点源) ====================
     const southAsia = [
       ["德里工业区",28.70,77.20,19,"印度"],
       ["诺伊达工业园",28.58,77.33,11,"印度"],
@@ -238,7 +265,7 @@
     ];
     southAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"南亚工业走廊",country,c));
 
-    // ==================== 东南亚 (8个×7天) ====================
+    // ==================== 东南亚 (8个点源) ====================
     const seAsia = [
       ["曼谷工业区",13.75,100.50,11,"泰国"],
       ["胡志明市工业区",10.82,106.63,9,"越南"],
@@ -251,7 +278,7 @@
     ];
     seAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"东南亚工业带",country,c));
 
-    // ==================== 中亚/俄罗斯 (10个×7天) ====================
+    // ==================== 中亚/俄罗斯 (10个点源) ====================
     const centralAsia = [
       ["阿拉木图工业区",43.24,76.92,7,"哈萨克斯坦"],
       ["塔什干工业园",41.30,69.24,8,"乌兹别克斯坦"],
@@ -266,7 +293,7 @@
     ];
     centralAsia.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中亚/俄罗斯工业区",country,c));
 
-    // ==================== 欧洲鲁尔及中欧 (20个×7天) ====================
+    // ==================== 欧洲鲁尔及中欧 (20个点源) ====================
     const europeCore = [
       ["埃森钢铁基地",51.46,7.01,18,"德国"],
       ["多特蒙德重工业区",51.51,7.47,14,"德国"],
@@ -291,7 +318,7 @@
     ];
     europeCore.forEach(([n,la,lo,c,country]) => add(la,lo,n,"欧洲鲁尔及中欧工业区",country,c));
 
-    // ==================== 西欧/南欧 (12个×7天) ====================
+    // ==================== 西欧/南欧 (12个点源) ====================
     const europeWS = [
       ["巴黎工业区",48.86,2.35,12,"法国"],
       ["里昂化工带",45.76,4.84,9,"法国"],
@@ -308,7 +335,7 @@
     ];
     europeWS.forEach(([n,la,lo,c,country]) => add(la,lo,n,"西欧/南欧工业区",country,c));
 
-    // ==================== 北欧 (4个×7天) ====================
+    // ==================== 北欧 (4个点源) ====================
     const nordic = [
       ["斯德哥尔摩工业园",59.33,18.07,5,"瑞典"],
       ["赫尔辛基工业区",60.17,24.94,4,"芬兰"],
@@ -317,7 +344,7 @@
     ];
     nordic.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北欧工业区",country,c));
 
-    // ==================== 美国 (25个×7天) ====================
+    // ==================== 美国 (25个点源) ====================
     const usa = [
       ["休斯顿石化基地",29.76,-95.37,26,"美国"],
       ["洛杉矶工业带",34.05,-118.24,19,"美国"],
@@ -347,7 +374,7 @@
     ];
     usa.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北美工业带",country,c));
 
-    // ==================== 加拿大/墨西哥 (8个×7天) ====================
+    // ==================== 加拿大/墨西哥 (8个点源) ====================
     const naOther = [
       ["多伦多工业带",43.65,-79.38,13,"加拿大"],
       ["蒙特利尔工业区",45.50,-73.57,11,"加拿大"],
@@ -360,7 +387,7 @@
     ];
     naOther.forEach(([n,la,lo,c,country]) => add(la,lo,n,"北美工业带",country,c));
 
-    // ==================== 南美洲 (15个×7天) ====================
+    // ==================== 南美洲 (15个点源) ====================
     const southAmerica = [
       ["圣保罗工业带",-23.55,-46.63,18,"巴西"],
       ["里约热内卢石化",-22.91,-43.20,13,"巴西"],
@@ -380,7 +407,7 @@
     ];
     southAmerica.forEach(([n,la,lo,c,country]) => add(la,lo,n,"南美工业区",country,c));
 
-    // ==================== 非洲 (12个×7天) ====================
+    // ==================== 非洲 (12个点源) ====================
     const africa = [
       ["约翰内斯堡矿业带",-26.20,28.05,15,"南非"],
       ["开普敦工业区",-33.93,18.42,7,"南非"],
@@ -397,7 +424,7 @@
     ];
     africa.forEach(([n,la,lo,c,country]) => add(la,lo,n,"非洲工业区",country,c));
 
-    // ==================== 大洋洲 (8个×7天) ====================
+    // ==================== 大洋洲 (8个点源) ====================
     const oceania = [
       ["悉尼工业带",-33.87,151.21,10,"澳大利亚"],
       ["墨尔本工业区",-37.81,144.96,9,"澳大利亚"],
@@ -410,7 +437,7 @@
     ];
     oceania.forEach(([n,la,lo,c,country]) => add(la,lo,n,"大洋洲工业区",country,c));
 
-    // ==================== 中东 (10个×7天) ====================
+    // ==================== 中东 (10个点源) ====================
     const middleEast = [
       ["阿布扎比油气田",24.45,54.38,22,"阿联酋"],
       ["迪拜石化区",25.20,55.27,17,"阿联酋"],
@@ -425,7 +452,7 @@
     ];
     middleEast.forEach(([n,la,lo,c,country]) => add(la,lo,n,"中东油气带",country,c));
 
-    // ==================== 土耳其/高加索 (5个×7天) ====================
+    // ==================== 土耳其/高加索 (5个点源) ====================
     const turkey = [
       ["伊斯坦布尔工业区",41.01,28.98,12,"土耳其"],
       ["安卡拉工业园",39.93,32.86,8,"土耳其"],
@@ -514,6 +541,17 @@
   regionSet.forEach(r => { const opt = document.createElement("option"); opt.value = r; opt.textContent = r; regionSelect.appendChild(opt); });
   countrySet.forEach(c => { const opt = document.createElement("option"); opt.value = c; opt.textContent = c; countrySelect.appendChild(opt); });
 
+  // 设置日期筛选的范围
+  const dateFilter = document.getElementById("dateFilter");
+  dateFilter.min = dates[0];
+  dateFilter.max = dates[dates.length - 1];
+
+  // 默认显示最新一日的数据
+  function getLatestData() {
+    const latestDate = dates[dates.length - 1];
+    return allData.filter(d => d.date === latestDate);
+  }
+
   // 筛选
   function applyFilters() {
     const region = document.getElementById("regionFilter").value;
@@ -535,14 +573,16 @@
     document.getElementById("countryFilter").value = "";
     document.getElementById("dateFilter").value = "";
     document.getElementById("levelFilter").value = "";
-    renderMarkers(allData);
-    renderTable(allData);
+    const latestData = getLatestData();
+    renderMarkers(latestData);
+    renderTable(latestData);
     map.setView([20, 20], 2.5);
   });
 
-  // 启动
-  renderMarkers(allData);
-  renderTable(allData);
+  // 启动：默认加载最新一日数据
+  const latestData = getLatestData();
+  renderMarkers(latestData);
+  renderTable(latestData);
 </script>
 </body>
 </html>
