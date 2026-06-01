@@ -145,15 +145,13 @@
 </div>
 
 <script>
-  // ===== 数据周期从2026-01-01到2026-05-23 =====
+  // ===== 数据周期从2026-01-01到2026-05-30 =====
   function getDatesFromStart() {
     const start = new Date(2026, 0, 1); // 2026-01-01
-    const end = new Date(2026, 4, 23);  // 2026-05-23
+    const end = new Date(2026, 4, 30);  // 2026-05-30
     const dates = [];
     const current = new Date(start);
 
-    // 控制最大模拟天数，避免数据量爆炸
-    // 如果间隔天数超过180天，则只模拟最新180天
     const diffDays = Math.floor((end - start) / (1000 * 60 * 60 * 24));
     let actualStart = new Date(start);
     if (diffDays > 180) {
@@ -541,18 +539,15 @@
   regionSet.forEach(r => { const opt = document.createElement("option"); opt.value = r; opt.textContent = r; regionSelect.appendChild(opt); });
   countrySet.forEach(c => { const opt = document.createElement("option"); opt.value = c; opt.textContent = c; countrySelect.appendChild(opt); });
 
-  // 设置日期筛选的范围
   const dateFilter = document.getElementById("dateFilter");
   dateFilter.min = dates[0];
   dateFilter.max = dates[dates.length - 1];
 
-  // 默认显示最新一日的数据
   function getLatestData() {
     const latestDate = dates[dates.length - 1];
     return allData.filter(d => d.date === latestDate);
   }
 
-  // 筛选
   function applyFilters() {
     const region = document.getElementById("regionFilter").value;
     const country = document.getElementById("countryFilter").value;
@@ -579,7 +574,6 @@
     map.setView([20, 20], 2.5);
   });
 
-  // 启动：默认加载最新一日数据
   const latestData = getLatestData();
   renderMarkers(latestData);
   renderTable(latestData);
